@@ -3,6 +3,7 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis
 import './App.css';
 
 const API = 'https://gastos-api-nzqe.onrender.com';
+const OPC = { headers: { 'x-api-key': import.meta.env.VITE_API_KEY } };
 const COLORES = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7', '#ec4899', '#84cc16'];
 const clp = (n) => Number(n).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + ' CLP';
 const hoy = () => new Date().toLocaleDateString('en-CA');
@@ -24,9 +25,9 @@ export default function App() {
   async function cargar() {
     try {
       const [c, g, r] = await Promise.all([
-        fetch(`${API}/categorias`).then((res) => res.json()),
-        fetch(`${API}/gastos`).then((res) => res.json()),
-        fetch(`${API}/gastos/resumen`).then((res) => res.json()),
+        fetch(`${API}/categorias`, OPC).then((res) => res.json()),
+        fetch(`${API}/gastos`, OPC).then((res) => res.json()),
+        fetch(`${API}/gastos/resumen`, OPC).then((res) => res.json()),
       ]);
       setCategorias(c);
       setGastos(g);
