@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import './App.css';
 
 const API = 'https://gastos-api-nzqe.onrender.com';
@@ -109,7 +109,6 @@ export default function App() {
     return COLORES[(i >= 0 ? i : resumen.findIndex((r) => r.nombre === nombre)) % COLORES.length] || COLORES[0];
   };
   const ordenado = [...resumen].sort((a, b) => b.total - a.total);
-  const top = ordenado[0];
 
   // Gastos hormiga de este mes
   const delMes = gastos.filter((g) => {
@@ -194,21 +193,6 @@ export default function App() {
             <p className="vacio">Aún no hay gastos este mes.</p>
           ) : (
             <>
-              <div className="dona">
-                <ResponsiveContainer width="100%" height={240}>
-                  <PieChart>
-                    <Pie data={ordenado} dataKey="total" nameKey="nombre" innerRadius={68} outerRadius={104} paddingAngle={3}
-                      cornerRadius={6} stroke="none" animationDuration={900}>
-                      {ordenado.map((r) => <Cell key={r.nombre} fill={colorDe(r.nombre)} />)}
-                    </Pie>
-                    <Tooltip formatter={(v) => clp(v)} contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 10 }} itemStyle={{ color: '#e2e8f0' }} />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="dona-centro">
-                  <span>{top?.nombre}</span>
-                  <strong>{total > 0 ? Math.round((top.total / total) * 100) : 0}%</strong>
-                </div>
-              </div>
               <ul className="cats">
                 {ordenado.map((r, i) => {
                   const pct = total > 0 ? Math.round((r.total / total) * 100) : 0;
