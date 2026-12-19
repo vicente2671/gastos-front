@@ -303,16 +303,18 @@ export default function App() {
               </strong>
             )}
           </div>
-          {presupuestoTotal > 0 && (
+          {presupuesto > 0 && (
             <div className="pres-resto">
               <span className="etiqueta">{disponible >= 0 ? 'Te queda' : 'Te pasaste por'}</span>
               <strong className={disponible >= 0 ? 'ok' : 'mal'}>{clp(Math.abs(disponible))}</strong>
             </div>
           )}
         </div>
-        <div className="ingresos">
+        {presupuesto > 0 && (
+          <>
+            <div className="ingresos">
               <ul>
-                {presupuesto > 0 && ingresos.length > 0 && <li><span>Sueldo</span><strong>{clp(presupuesto)}</strong></li>}
+                <li><span>Sueldo</span><strong>{clp(presupuesto)}</strong></li>
                 {ingresos.map((i) => (
                   <li key={i.id} className="aparece">
                     <span>{i.nombre}</span>
@@ -341,8 +343,6 @@ export default function App() {
                 <button className="sec chico" onClick={() => setEditandoIng(true)}>+ Agregar extra o anticipo</button>
               )}
             </div>
-        {presupuestoTotal > 0 && (
-          <>
             <div className="barra"><div className={`relleno ${porcentaje >= 90 ? 'alerta' : ''}`} style={{ width: `${porcentaje}%` }} /></div>
             <p className="sub-chico">
               Llevas el {porcentaje}% de tu presupuesto {ultimoPeriodo ? `desde el ${fechaCorta(inicioActual)}` : 'de este mes'}.
