@@ -232,7 +232,7 @@ export default function App() {
 
   function agregarIngreso() {
     const monto = Number(ingTexto.monto) || 0;
-    if (monto > 0) guardarIngresos([...ingresos, { id: Date.now(), nombre: ingTexto.nombre.trim() || 'Ingreso extra', monto }]);
+    if (monto > 0) guardarIngresos([...ingresos, { id: Date.now(), nombre: ingTexto.nombre.trim() || 'Extra', monto }]);
     setIngTexto({ nombre: '', monto: '' });
     setEditandoIng(false);
   }
@@ -325,7 +325,13 @@ export default function App() {
               </ul>
               {editandoIng ? (
                 <div className="acciones ing-form">
-                  <input placeholder="Ej: Anticipo, bono escolaridad" value={ingTexto.nombre} autoFocus
+                  <div className="sugerencias">
+                    {['Anticipo', 'Bono', 'Aguinaldo', 'Escolaridad'].map((t) => (
+                      <button key={t} type="button" className={`sugerencia ${ingTexto.nombre === t ? 'activa' : ''}`}
+                        onClick={() => setIngTexto({ ...ingTexto, nombre: t })}>{t}</button>
+                    ))}
+                  </div>
+                  <input placeholder="Ej: Anticipo, bono, aguinaldo" value={ingTexto.nombre} autoFocus
                     onChange={(e) => setIngTexto({ ...ingTexto, nombre: e.target.value })} />
                   <input type="number" placeholder="Monto" value={ingTexto.monto}
                     onChange={(e) => setIngTexto({ ...ingTexto, monto: e.target.value })} />
@@ -333,7 +339,7 @@ export default function App() {
                   <button className="sec" onClick={() => setEditandoIng(false)}>Cancelar</button>
                 </div>
               ) : (
-                <button className="sec chico" onClick={() => setEditandoIng(true)}>+ Agregar ingreso</button>
+                <button className="sec chico" onClick={() => setEditandoIng(true)}>+ Agregar extra o anticipo</button>
               )}
             </div>
             <div className="barra"><div className={`relleno ${porcentaje >= 90 ? 'alerta' : ''}`} style={{ width: `${porcentaje}%` }} /></div>

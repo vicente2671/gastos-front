@@ -65,6 +65,10 @@ button.chico { padding: 6px 12px; font-size: .8rem; border-radius: 10px; }
 .ingresos li strong { font-variant-numeric: tabular-nums; }
 .ingresos .ing-total { background: rgba(99, 102, 241, .15); }
 .ing-form { flex-wrap: wrap; }
+.sugerencias { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; }
+button.sugerencia { background: rgba(99, 102, 241, .12); color: #c7d2fe; border: 1px solid rgba(129, 140, 248, .3);
+  padding: 5px 12px; border-radius: 999px; font-size: .8rem; font-weight: 500; }
+button.sugerencia.activa { background: #6366f1; color: white; border-color: #6366f1; }
 .ing-form input { flex: 1 1 160px; width: auto; }
 .pres-resto strong { font-size: 1.6rem; }
 .ok { color: #4ade80; }
