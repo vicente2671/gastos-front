@@ -14,6 +14,12 @@ const fechaLocal = (f) => {
 };
 const NOMBRE = 'Vicente Antonio Pizarro Meléndez';
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+// Gastos hormiga: cada gasto de menos de este monto (en CLP). Cámbialo aquí si quieres otro límite.
+const HORMIGA_LIMITE = 5000;
+const POR_PAGINA = 12;
+// Quita la hora "(hh:mm)" del final para juntar gastos iguales
+const limpiar = (t) => String(t || '').replace(/\s*\(\d{1,2}:\d{2}\)\s*$/, '').trim();
+const fechaCorta = (f) => fechaLocal(f).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' });
 
 export default function App() {
   const [categorias, setCategorias] = useState([]);
@@ -26,6 +32,7 @@ export default function App() {
   const [presupuesto, setPresupuesto] = useState(() => Number(localStorage.getItem('presupuesto')) || 0);
   const [editandoPres, setEditandoPres] = useState(false);
   const [presTexto, setPresTexto] = useState('');
+  const [mostrar, setMostrar] = useState(POR_PAGINA);
 
   async function cargar() {
     try {
@@ -96,6 +103,33 @@ export default function App() {
   const mayor = conGasto.length ? conGasto.reduce((a, b) => (b.total > a.total ? b : a)) : null;
   const menor = conGasto.length ? conGasto.reduce((a, b) => (b.total < a.total ? b : a)) : null;
 
+  // Color fijo por categoría, para que cada una tenga el mismo color en todo el dashboard
+  const colorDe = (nombre) => {
+    const i = categorias.findIndex((c) => c.nombre === nombre);
+    return COLORES[(i >= 0 ? i : resumen.findIndex((r) => r.nombre === nombre)) % COLORES.length] || COLORES[0];
+  };
+  const ordenado = [...resumen].sort((a, b) => b.total - a.total);
+  const top = ordenado[0];
+
+  // Gastos hormiga de este mes
+  const delMes = gastos.filter((g) => {
+    const f = fechaLocal(g.fecha);
+    return f.getFullYear() === ahora.getFullYear() && f.getMonth() === ahora.getMonth();
+  });
+  const hormigas = delMes.filter((g) => Number(g.monto) < HORMIGA_LIMITE);
+  const totalHormiga = hormigas.reduce((s, g) => s + Number(g.monto), 0);
+  const totalDelMes = delMes.reduce((s, g) => s + Number(g.monto), 0);
+  const pctHormiga = totalDelMes > 0 ? Math.round((totalHormiga / totalDelMes) * 100) : 0;
+  const gruposHormiga = Object.values(
+    hormigas.reduce((acc, g) => {
+      const nombre = limpiar(g.descripcion) || g.categoria;
+      acc[nombre] = acc[nombre] || { nombre, veces: 0, total: 0 };
+      acc[nombre].veces += 1;
+      acc[nombre].total += Number(g.monto);
+      return acc;
+    }, {})
+  ).sort((a, b) => b.total - a.total).slice(0, 5);
+
   function guardarPresupuesto() {
     const n = Number(presTexto) || 0;
     setPresupuesto(n);
@@ -105,19 +139,19 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="top">
+      <header className="top aparece">
         <div>
-          <h1>{NOMBRE}</h1>
           <p className="saludo">Mis gastos · {new Date().toLocaleDateString('es-CL', { month: 'long', year: 'numeric' })}</p>
+          <h1>{NOMBRE}</h1>
         </div>
         <div className="kpis">
-          <div className="kpi"><span>Total del mes</span><strong>{clp(total)}</strong></div>
-          <div className="kpi"><span>Fijos</span><strong>{clp(fijos)}</strong></div>
-          <div className="kpi"><span>Variables</span><strong>{clp(total - fijos)}</strong></div>
+          <div className="kpi aparece" style={{ '--i': 1 }}><span>Total del mes</span><strong>{clp(total)}</strong></div>
+          <div className="kpi aparece" style={{ '--i': 2 }}><span>Fijos</span><strong>{clp(fijos)}</strong></div>
+          <div className="kpi aparece" style={{ '--i': 3 }}><span>Variables</span><strong>{clp(total - fijos)}</strong></div>
         </div>
       </header>
 
-      <section className="card presupuesto">
+      <section className="card presupuesto aparece" style={{ '--i': 2 }}>
         <div className="pres-fila">
           <div>
             <span className="etiqueta">Presupuesto mensual</span>
@@ -151,10 +185,76 @@ export default function App() {
         )}
       </section>
 
-      {error && <div className="error">{error}</div>}
+      {error && <div className="error aparece">{error}</div>}
 
       <main className="grid">
-        <section className="card">
+        <section className="card aparece" style={{ '--i': 3 }}>
+          <h2>En qué gastas más</h2>
+          {resumen.length === 0 ? (
+            <p className="vacio">Aún no hay gastos este mes.</p>
+          ) : (
+            <>
+              <div className="dona">
+                <ResponsiveContainer width="100%" height={240}>
+                  <PieChart>
+                    <Pie data={ordenado} dataKey="total" nameKey="nombre" innerRadius={68} outerRadius={104} paddingAngle={3}
+                      cornerRadius={6} stroke="none" animationDuration={900}>
+                      {ordenado.map((r) => <Cell key={r.nombre} fill={colorDe(r.nombre)} />)}
+                    </Pie>
+                    <Tooltip formatter={(v) => clp(v)} contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 10 }} itemStyle={{ color: '#e2e8f0' }} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="dona-centro">
+                  <span>{top?.nombre}</span>
+                  <strong>{total > 0 ? Math.round((top.total / total) * 100) : 0}%</strong>
+                </div>
+              </div>
+              <ul className="cats">
+                {ordenado.map((r, i) => {
+                  const pct = total > 0 ? Math.round((r.total / total) * 100) : 0;
+                  return (
+                    <li key={r.nombre} className="aparece" style={{ '--i': i + 4 }}>
+                      <div className="cat-fila">
+                        <span><span className="punto" style={{ background: colorDe(r.nombre) }} />{r.nombre}{r.es_fijo ? ' · fijo' : ''}</span>
+                        <strong>{clp(r.total)}</strong>
+                      </div>
+                      <div className="barra fina">
+                        <div className="relleno" style={{ width: `${pct}%`, background: colorDe(r.nombre) }} />
+                      </div>
+                      <span className="pct">{pct}% del mes</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </section>
+
+        <section className="card hormiga aparece" style={{ '--i': 4 }}>
+          <h2>🐜 Gastos hormiga</h2>
+          <p className="sub-chico sin-margen">Compras de menos de {clp(HORMIGA_LIMITE)} este mes.</p>
+          <div className="hormiga-kpis">
+            <div><span className="etiqueta">Suman</span><strong>{clp(totalHormiga)}</strong></div>
+            <div><span className="etiqueta">Veces</span><strong>{hormigas.length}</strong></div>
+            <div><span className="etiqueta">Del mes</span><strong>{pctHormiga}%</strong></div>
+          </div>
+          <div className="barra fina"><div className="relleno ambar" style={{ width: `${pctHormiga}%` }} /></div>
+          {gruposHormiga.length === 0 ? (
+            <p className="vacio">Este mes no tienes gastos hormiga. 👏</p>
+          ) : (
+            <ul className="hormiga-lista">
+              {gruposHormiga.map((h, i) => (
+                <li key={h.nombre} className="aparece" style={{ '--i': i + 5 }}>
+                  <span className="hormiga-nombre">{h.nombre}</span>
+                  <span className="hormiga-veces">{h.veces} {h.veces === 1 ? 'vez' : 'veces'}</span>
+                  <strong>{clp(h.total)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card aparece" style={{ '--i': 5 }}>
           <h2>Nuevo gasto</h2>
           <form onSubmit={agregar} className="form">
             <input type="number" placeholder="Monto" value={form.monto}
@@ -170,60 +270,7 @@ export default function App() {
           </form>
         </section>
 
-        <section className="card">
-          <h2>Este mes por categoría</h2>
-          {resumen.length === 0 ? (
-            <p className="vacio">Aún no hay gastos este mes.</p>
-          ) : (
-            <>
-              <ResponsiveContainer width="100%" height={240}>
-                <PieChart>
-                  <Pie data={resumen} dataKey="total" nameKey="nombre" innerRadius={60} outerRadius={100} paddingAngle={3}>
-                    {resumen.map((r, i) => <Cell key={r.nombre} fill={COLORES[i % COLORES.length]} />)}
-                  </Pie>
-                  <Tooltip formatter={(v) => clp(v)} />
-                </PieChart>
-              </ResponsiveContainer>
-              <ul className="leyenda">
-                {resumen.map((r, i) => (
-                  <li key={r.nombre}>
-                    <span className="punto" style={{ background: COLORES[i % COLORES.length] }} />
-                    {r.nombre}
-                    <strong>{clp(r.total)}</strong>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
-
-        <section className="card">
-          <h2>Categorías del mes</h2>
-          {resumen.length === 0 ? (
-            <p className="vacio">Aún no hay gastos este mes.</p>
-          ) : (
-            <ul className="cats">
-              {[...resumen].sort((a, b) => b.total - a.total).map((r) => {
-                const i = resumen.indexOf(r);
-                const pct = total > 0 ? Math.round((r.total / total) * 100) : 0;
-                return (
-                  <li key={r.nombre}>
-                    <div className="cat-fila">
-                      <span>{r.nombre}{r.es_fijo ? ' · fijo' : ''}</span>
-                      <strong>{clp(r.total)}</strong>
-                    </div>
-                    <div className="barra fina">
-                      <div className="relleno" style={{ width: `${pct}%`, background: COLORES[i % COLORES.length] }} />
-                    </div>
-                    <span className="pct">{pct}% del mes</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        <section className="card ancho">
+        <section className="card ancho aparece" style={{ '--i': 6 }}>
           <h2>Gasto por mes (últimos 12 meses)</h2>
           {conGasto.length === 0 ? (
             <p className="vacio">Aún no hay gastos para comparar meses.</p>
@@ -231,13 +278,19 @@ export default function App() {
             <>
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={porMes}>
+                  <defs>
+                    <linearGradient id="barraMes" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#818cf8" />
+                      <stop offset="100%" stopColor="#4f46e5" />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                   <XAxis dataKey="mes" stroke="#94a3b8" fontSize={12} />
                   <YAxis stroke="#94a3b8" fontSize={12} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                  <Tooltip formatter={(v) => clp(v)} contentStyle={{ background: '#0f172a', border: '1px solid #334155' }} />
-                  <Bar dataKey="total" radius={[6, 6, 0, 0]}>
+                  <Tooltip formatter={(v) => clp(v)} cursor={{ fill: 'rgba(99,102,241,.12)' }} contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 10 }} />
+                  <Bar dataKey="total" radius={[8, 8, 0, 0]} animationDuration={900}>
                     {porMes.map((m) => (
-                      <Cell key={m.clave} fill={presupuesto > 0 && m.total > presupuesto ? '#ef4444' : '#6366f1'} />
+                      <Cell key={m.clave} fill={presupuesto > 0 && m.total > presupuesto ? '#ef4444' : 'url(#barraMes)'} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -250,31 +303,43 @@ export default function App() {
           )}
         </section>
 
-        <section className="card ancho">
+        <section className="card ancho aparece" style={{ '--i': 7 }}>
           <h2>Últimos gastos</h2>
-          <ul className="lista">
-            {gastos.map((g) => (
-              <li key={g.id}>
-                <div className="info">
-                  <strong>{g.descripcion || g.categoria}</strong>
-                  <span>{g.categoria} · {fechaLocal(g.fecha).toLocaleDateString('es-CL')}</span>
+          <ul className="tarjetas">
+            {gastos.slice(0, mostrar).map((g, i) => (
+              <li key={g.id} className={`gasto aparece ${Number(g.monto) < HORMIGA_LIMITE ? 'es-hormiga' : ''}`}
+                style={{ '--i': i % POR_PAGINA, '--color': colorDe(g.categoria) }}>
+                <div className="gasto-arriba">
+                  <span className="icono">{String(g.categoria || '?').charAt(0)}</span>
+                  <div className="info">
+                    <strong>{g.descripcion || g.categoria}</strong>
+                    <span>{fechaCorta(g.fecha)}</span>
+                  </div>
+                  <span className="monto">{clp(g.monto)}</span>
                 </div>
-                {editando === g.id ? (
-                  <div className="acciones">
-                    <input type="number" value={montoEditado} onChange={(e) => setMontoEditado(e.target.value)} />
-                    <button onClick={() => guardarMonto(g.id)}>Guardar</button>
-                    <button className="sec" onClick={() => setEditando(null)}>Cancelar</button>
-                  </div>
-                ) : (
-                  <div className="acciones">
-                    <span className="monto">{clp(g.monto)}</span>
-                    <button className="sec" onClick={() => { setEditando(g.id); setMontoEditado(g.monto); }}>Editar</button>
-                    <button className="borrar" onClick={() => borrar(g.id)}>Borrar</button>
-                  </div>
-                )}
+                <div className="gasto-abajo">
+                  <span className="chip">{g.categoria}</span>
+                  {editando === g.id ? (
+                    <div className="acciones">
+                      <input type="number" value={montoEditado} onChange={(e) => setMontoEditado(e.target.value)} />
+                      <button className="chico" onClick={() => guardarMonto(g.id)}>Guardar</button>
+                      <button className="sec chico" onClick={() => setEditando(null)}>Cancelar</button>
+                    </div>
+                  ) : (
+                    <div className="acciones">
+                      <button className="sec chico" onClick={() => { setEditando(g.id); setMontoEditado(g.monto); }}>Editar</button>
+                      <button className="borrar chico" onClick={() => borrar(g.id)}>Borrar</button>
+                    </div>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
+          {gastos.length > mostrar && (
+            <button className="sec ver-mas" onClick={() => setMostrar(mostrar + POR_PAGINA)}>
+              Ver más ({gastos.length - mostrar} restantes)
+            </button>
+          )}
         </section>
       </main>
     </div>
