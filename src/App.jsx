@@ -19,6 +19,8 @@ const HORMIGA_LIMITE = 5000;
 const POR_PAGINA = 12;
 // Quita la hora "(hh:mm)" del final para juntar gastos iguales
 const limpiar = (t) => String(t || '').replace(/\s*\(\d{1,2}:\d{2}\)\s*$/, '').trim();
+// Saca la hora "(hh:mm)" de la descripción, si viene
+const horaDe = (t) => (String(t || '').match(/\((\d{1,2}:\d{2})\)\s*$/) || [])[1] || '';
 const fechaCorta = (f) => fechaLocal(f).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' });
 
 export default function App() {
@@ -33,6 +35,7 @@ export default function App() {
   const [editandoPres, setEditandoPres] = useState(false);
   const [presTexto, setPresTexto] = useState('');
   const [mostrar, setMostrar] = useState(POR_PAGINA);
+  const [abiertos, setAbiertos] = useState({});
 
   async function cargar() {
     try {
@@ -128,6 +131,37 @@ export default function App() {
       return acc;
     }, {})
   ).sort((a, b) => b.total - a.total).slice(0, 5);
+
+  // Últimos gastos agrupados por lugar: una tarjeta por lugar, con el total y las veces que compraste ahí
+  const grupos = Object.values(
+    gastos.reduce((acc, g) => {
+      const nombre = limpiar(g.descripcion) || g.categoria;
+      const clave = nombre.toLowerCase();
+      acc[clave] = acc[clave] || { clave, nombre, categoria: g.categoria, items: [], total: 0 };
+      acc[clave].items.push(g);
+      acc[clave].total += Number(g.monto);
+      return acc;
+    }, {})
+  ).map((gr) => {
+    gr.items.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || (horaDe(b.descripcion)).localeCompare(horaDe(a.descripcion)) || b.id - a.id);
+    gr.ultima = gr.items[0];
+    return gr;
+  }).sort((a, b) => String(b.ultima.fecha).localeCompare(String(a.ultima.fecha)) || b.ultima.id - a.ultima.id);
+  const alternar = (clave) => setAbiertos((a) => ({ ...a, [clave]: !a[clave] }));
+
+  // Botones para editar o borrar un gasto
+  const accionesDe = (g) => (editando === g.id ? (
+    <div className="acciones">
+      <input type="number" value={montoEditado} onChange={(e) => setMontoEditado(e.target.value)} />
+      <button className="chico" onClick={() => guardarMonto(g.id)}>Guardar</button>
+      <button className="sec chico" onClick={() => setEditando(null)}>Cancelar</button>
+    </div>
+  ) : (
+    <div className="acciones">
+      <button className="sec chico" onClick={() => { setEditando(g.id); setMontoEditado(g.monto); }}>Editar</button>
+      <button className="borrar chico" onClick={() => borrar(g.id)}>Borrar</button>
+    </div>
+  ));
 
   function guardarPresupuesto() {
     const n = Number(presTexto) || 0;
@@ -290,38 +324,52 @@ export default function App() {
         <section className="card ancho aparece" style={{ '--i': 7 }}>
           <h2>Últimos gastos</h2>
           <ul className="tarjetas">
-            {gastos.slice(0, mostrar).map((g, i) => (
-              <li key={g.id} className={`gasto aparece ${Number(g.monto) < HORMIGA_LIMITE ? 'es-hormiga' : ''}`}
-                style={{ '--i': i % POR_PAGINA, '--color': colorDe(g.categoria) }}>
-                <div className="gasto-arriba">
-                  <span className="icono">{String(g.categoria || '?').charAt(0)}</span>
-                  <div className="info">
-                    <strong>{g.descripcion || g.categoria}</strong>
-                    <span>{fechaCorta(g.fecha)}</span>
+            {grupos.slice(0, mostrar).map((gr, i) => {
+              const varias = gr.items.length > 1;
+              const abierto = !!abiertos[gr.clave];
+              const hora = horaDe(gr.ultima.descripcion);
+              return (
+                <li key={gr.clave} className={`gasto aparece ${gr.total / gr.items.length < HORMIGA_LIMITE ? 'es-hormiga' : ''}`}
+                  style={{ '--i': i % POR_PAGINA, '--color': colorDe(gr.categoria) }}>
+                  <div className="gasto-arriba">
+                    <span className="icono">{String(gr.categoria || '?').charAt(0)}</span>
+                    <div className="info">
+                      <strong>{gr.nombre}</strong>
+                      <span>
+                        {varias ? `${gr.items.length} compras · última ${fechaCorta(gr.ultima.fecha)}` : fechaCorta(gr.ultima.fecha)}
+                        {hora && ` · ${hora}`}
+                      </span>
+                    </div>
+                    <span className="monto">{clp(gr.total)}</span>
                   </div>
-                  <span className="monto">{clp(g.monto)}</span>
-                </div>
-                <div className="gasto-abajo">
-                  <span className="chip">{g.categoria}</span>
-                  {editando === g.id ? (
-                    <div className="acciones">
-                      <input type="number" value={montoEditado} onChange={(e) => setMontoEditado(e.target.value)} />
-                      <button className="chico" onClick={() => guardarMonto(g.id)}>Guardar</button>
-                      <button className="sec chico" onClick={() => setEditando(null)}>Cancelar</button>
-                    </div>
-                  ) : (
-                    <div className="acciones">
-                      <button className="sec chico" onClick={() => { setEditando(g.id); setMontoEditado(g.monto); }}>Editar</button>
-                      <button className="borrar chico" onClick={() => borrar(g.id)}>Borrar</button>
-                    </div>
+                  <div className="gasto-abajo">
+                    <span className="chip">{gr.categoria}</span>
+                    {varias ? (
+                      <button className="sec chico" onClick={() => alternar(gr.clave)} aria-expanded={abierto}>
+                        {abierto ? 'Ocultar' : `Ver ${gr.items.length} compras`} <span className={`flecha ${abierto ? 'girada' : ''}`}>▾</span>
+                      </button>
+                    ) : accionesDe(gr.ultima)}
+                  </div>
+                  {varias && abierto && (
+                    <ul className="compras">
+                      {gr.items.map((g) => (
+                        <li key={g.id} className="compra">
+                          <div className="compra-dato">
+                            <span>{fechaCorta(g.fecha)}{horaDe(g.descripcion) && ` · ${horaDe(g.descripcion)}`}</span>
+                            <strong>{clp(g.monto)}</strong>
+                          </div>
+                          {accionesDe(g)}
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
-          {gastos.length > mostrar && (
+          {grupos.length > mostrar && (
             <button className="sec ver-mas" onClick={() => setMostrar(mostrar + POR_PAGINA)}>
-              Ver más ({gastos.length - mostrar} restantes)
+              Ver más ({grupos.length - mostrar} restantes)
             </button>
           )}
         </section>
