@@ -52,6 +52,8 @@ button.chico { padding: 6px 12px; font-size: .8rem; border-radius: 10px; }
 
 /* Presupuesto */
 .presupuesto { margin-bottom: 20px; }
+.marca { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: #cbd5e1; font-size: .85rem; cursor: pointer; }
+.marca input { width: 18px; height: 18px; padding: 0; accent-color: #6366f1; flex: none; }
 .pres-fila { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; }
 .etiqueta { display: block; color: #94a3b8; font-size: .78rem; margin-bottom: 4px; }
 .pres-monto { display: flex; align-items: center; gap: 10px; font-size: 1.6rem; }

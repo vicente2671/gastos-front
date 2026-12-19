@@ -26,12 +26,16 @@ const fechaCorta = (f) => fechaLocal(f).toLocaleDateString('es-CL', { day: 'nume
 export default function App() {
   const [categorias, setCategorias] = useState([]);
   const [gastos, setGastos] = useState([]);
-  const [resumen, setResumen] = useState([]);
   const [form, setForm] = useState({ monto: '', fecha: hoy(), descripcion: '', categoria_id: '' });
   const [editando, setEditando] = useState(null);
   const [montoEditado, setMontoEditado] = useState('');
   const [error, setError] = useState('');
   const [presupuesto, setPresupuesto] = useState(() => Number(localStorage.getItem('presupuesto')) || 0);
+  // Períodos: cada vez que guardas el sueldo con "mi mes empieza hoy", parte un período nuevo desde ese día
+  const [periodos, setPeriodos] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('periodos')) || []; } catch { return []; }
+  });
+  const [empiezaHoy, setEmpiezaHoy] = useState(true);
   const [editandoPres, setEditandoPres] = useState(false);
   const [presTexto, setPresTexto] = useState('');
   const [mostrar, setMostrar] = useState(POR_PAGINA);
@@ -39,14 +43,12 @@ export default function App() {
 
   async function cargar() {
     try {
-      const [c, g, r] = await Promise.all([
+      const [c, g] = await Promise.all([
         fetch(`${API}/categorias`, OPC).then((res) => res.json()),
         fetch(`${API}/gastos`, OPC).then((res) => res.json()),
-        fetch(`${API}/gastos/resumen`, OPC).then((res) => res.json()),
       ]);
       setCategorias(c);
       setGastos(g);
-      setResumen(r);
       setError('');
     } catch {
       setError('No me pude conectar con la API. ¿Está corriendo en el puerto 3000?');
@@ -98,13 +100,30 @@ export default function App() {
     cargar();
   }
 
+  // El período actual parte el día que guardaste el sueldo; si nunca lo hiciste, el día 1 del mes
+  const ahora = new Date();
+  const diaTexto = (d) => d.toLocaleDateString('en-CA');
+  const inicioMesCalendario = diaTexto(new Date(ahora.getFullYear(), ahora.getMonth(), 1));
+  const ultimoPeriodo = periodos[periodos.length - 1];
+  const inicioActual = ultimoPeriodo ? ultimoPeriodo.inicio : inicioMesCalendario;
+  const diaDe = (g) => String(g.fecha).slice(0, 10);
+  const delMes = gastos.filter((g) => diaDe(g) >= inicioActual);
+
+  // Total por categoría del período actual
+  const resumen = Object.values(
+    delMes.reduce((acc, g) => {
+      const cat = categorias.find((c) => c.nombre === g.categoria);
+      acc[g.categoria] = acc[g.categoria] || { nombre: g.categoria, es_fijo: !!cat?.es_fijo, total: 0 };
+      acc[g.categoria].total += Number(g.monto);
+      return acc;
+    }, {})
+  );
   const total = resumen.reduce((s, r) => s + r.total, 0);
   const fijos = resumen.filter((r) => r.es_fijo).reduce((s, r) => s + r.total, 0);
   const disponible = presupuesto - total;
   const porcentaje = presupuesto > 0 ? Math.min(100, Math.round((total / presupuesto) * 100)) : 0;
 
   // Gasto por mes de los últimos 12 meses, calculado con todos los gastos
-  const ahora = new Date();
   const porMes = Array.from({ length: 12 }, (_, i) => {
     const d = new Date(ahora.getFullYear(), ahora.getMonth() - 11 + i, 1);
     return { clave: `${d.getFullYear()}-${d.getMonth()}`, mes: `${MESES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, total: 0 };
@@ -125,11 +144,7 @@ export default function App() {
   };
   const ordenado = [...resumen].sort((a, b) => b.total - a.total);
 
-  // Gastos hormiga de este mes
-  const delMes = gastos.filter((g) => {
-    const f = fechaLocal(g.fecha);
-    return f.getFullYear() === ahora.getFullYear() && f.getMonth() === ahora.getMonth();
-  });
+  // Gastos hormiga del período actual
   const hormigas = delMes.filter((g) => Number(g.monto) < HORMIGA_LIMITE);
   const totalHormiga = hormigas.reduce((s, g) => s + Number(g.monto), 0);
   const totalDelMes = delMes.reduce((s, g) => s + Number(g.monto), 0);
@@ -160,7 +175,28 @@ export default function App() {
     return gr;
   }).sort((a, b) => String(b.ultima.fecha).localeCompare(String(a.ultima.fecha)) || b.ultima.id - a.ultima.id);
   const grupoModal = grupos.find((gr) => gr.clave === modal);
-  const mesesAnteriores = conGasto.filter((m) => m.clave !== `${ahora.getFullYear()}-${ahora.getMonth()}`).reverse();
+  // Lo anterior queda como un total: cada período pasado con sus fechas, y antes del primero, por mes
+  const sumar = (lista) => lista.reduce((s, g) => s + Number(g.monto), 0);
+  const unDiaAntes = (dia) => { const d = fechaLocal(dia); d.setDate(d.getDate() - 1); return diaTexto(d); };
+  const periodosPasados = periodos.slice(0, -1).map((p, i) => {
+    const fin = unDiaAntes(periodos[i + 1].inicio);
+    return {
+      clave: p.inicio,
+      mes: `${fechaCorta(p.inicio)} al ${fechaCorta(fin)}`,
+      total: sumar(gastos.filter((g) => diaDe(g) >= p.inicio && diaDe(g) <= fin)),
+    };
+  }).reverse();
+  const corte = periodos.length ? periodos[0].inicio : inicioActual;
+  const mesesViejos = Object.values(
+    gastos.filter((g) => diaDe(g) < corte).reduce((acc, g) => {
+      const f = fechaLocal(g.fecha);
+      const clave = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}`;
+      acc[clave] = acc[clave] || { clave, mes: `${MESES[f.getMonth()]} ${String(f.getFullYear()).slice(2)}`, total: 0 };
+      acc[clave].total += Number(g.monto);
+      return acc;
+    }, {})
+  ).sort((a, b) => b.clave.localeCompare(a.clave));
+  const mesesAnteriores = [...periodosPasados, ...mesesViejos].filter((m) => m.total > 0);
 
   // Botones para editar o borrar un gasto
   const accionesDe = (g) => (editando === g.id ? (
@@ -176,10 +212,26 @@ export default function App() {
     </div>
   ));
 
+  function abrirPresupuesto() {
+    setPresTexto(presupuesto || '');
+    // Marcado si nunca partiste un período o si el último partió hace 20 días o más (o sea, ya te pagaron de nuevo)
+    const dias = ultimoPeriodo ? (new Date(hoy()) - new Date(ultimoPeriodo.inicio)) / 86400000 : Infinity;
+    setEmpiezaHoy(dias >= 20);
+    setEditandoPres(true);
+  }
+
   function guardarPresupuesto() {
     const n = Number(presTexto) || 0;
     setPresupuesto(n);
     localStorage.setItem('presupuesto', n);
+    let nuevos = periodos;
+    if (empiezaHoy) {
+      nuevos = [...periodos.filter((p) => p.inicio !== hoy()), { inicio: hoy(), presupuesto: n }];
+    } else if (ultimoPeriodo) {
+      nuevos = [...periodos.slice(0, -1), { ...ultimoPeriodo, presupuesto: n }];
+    }
+    setPeriodos(nuevos);
+    localStorage.setItem('periodos', JSON.stringify(nuevos));
     setEditandoPres(false);
   }
 
@@ -187,7 +239,9 @@ export default function App() {
     <div className="app">
       <header className="top aparece">
         <div>
-          <p className="saludo">Mis gastos · {new Date().toLocaleDateString('es-CL', { month: 'long', year: 'numeric' })}</p>
+          <p className="saludo">
+            Mis gastos · {ultimoPeriodo ? `desde el ${fechaCorta(inicioActual)}` : new Date().toLocaleDateString('es-CL', { month: 'long', year: 'numeric' })}
+          </p>
           <h1>{NOMBRE}</h1>
         </div>
         <div className="kpis">
@@ -202,15 +256,21 @@ export default function App() {
           <div>
             <span className="etiqueta">Presupuesto mensual</span>
             {editandoPres ? (
-              <div className="acciones">
-                <input type="number" value={presTexto} onChange={(e) => setPresTexto(e.target.value)} placeholder="Ej: 400000" />
-                <button onClick={guardarPresupuesto}>Guardar</button>
-                <button className="sec" onClick={() => setEditandoPres(false)}>Cancelar</button>
-              </div>
+              <>
+                <div className="acciones">
+                  <input type="number" value={presTexto} onChange={(e) => setPresTexto(e.target.value)} placeholder="Ej: 400000" />
+                  <button onClick={guardarPresupuesto}>Guardar</button>
+                  <button className="sec" onClick={() => setEditandoPres(false)}>Cancelar</button>
+                </div>
+                <label className="marca">
+                  <input type="checkbox" checked={empiezaHoy} onChange={(e) => setEmpiezaHoy(e.target.checked)} />
+                  Mi mes empieza hoy (me pagaron): todo parte en cero
+                </label>
+              </>
             ) : (
               <strong className="pres-monto">
                 {presupuesto > 0 ? clp(presupuesto) : 'Sin definir'}
-                <button className="sec chico" onClick={() => { setPresTexto(presupuesto || ''); setEditandoPres(true); }}>
+                <button className="sec chico" onClick={abrirPresupuesto}>
                   {presupuesto > 0 ? 'Cambiar' : 'Definir'}
                 </button>
               </strong>
@@ -226,7 +286,9 @@ export default function App() {
         {presupuesto > 0 && (
           <>
             <div className="barra"><div className={`relleno ${porcentaje >= 90 ? 'alerta' : ''}`} style={{ width: `${porcentaje}%` }} /></div>
-            <p className="sub-chico">Llevas el {porcentaje}% de tu presupuesto de este mes.</p>
+            <p className="sub-chico">
+              Llevas el {porcentaje}% de tu presupuesto {ultimoPeriodo ? `desde el ${fechaCorta(inicioActual)}` : 'de este mes'}.
+            </p>
           </>
         )}
       </section>
@@ -372,7 +434,7 @@ export default function App() {
           )}
           {mesesAnteriores.length > 0 && (
             <div className="anteriores">
-              <span className="etiqueta">Meses anteriores</span>
+              <span className="etiqueta">{periodos.length > 1 ? 'Períodos anteriores' : 'Meses anteriores'}</span>
               <ul>
                 {mesesAnteriores.map((m) => (
                   <li key={m.clave}><span>{m.mes}</span><strong>{clp(m.total)}</strong></li>
