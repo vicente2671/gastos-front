@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
 import './App.css';
 
 const API = 'https://gastos-api-nzqe.onrender.com';
@@ -17,6 +17,14 @@ const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'O
 // Gastos hormiga: cada gasto de menos de este monto (en CLP). Cámbialo aquí si quieres otro límite.
 const HORMIGA_LIMITE = 5000;
 const POR_PAGINA = 12;
+// Color de cada barra del gráfico mensual según cuánto del sueldo (más extras) gastaste ese mes
+const SEMAFORO = [
+  { hasta: 50, color: '#22c55e', nombre: 'Menos de la mitad' },
+  { hasta: 75, color: '#eab308', nombre: '50 a 75%' },
+  { hasta: 90, color: '#f97316', nombre: '75 a 90%' },
+  { hasta: Infinity, color: '#ef4444', nombre: '90% o más' },
+];
+const colorSemaforo = (pct) => (pct == null ? '#64748b' : SEMAFORO.find((c) => pct < c.hasta).color);
 // Quita la hora "(hh:mm)" del final para juntar gastos iguales
 const limpiar = (t) => String(t || '').replace(/\s*\(\d{1,2}:\d{2}\)\s*$/, '').trim();
 // Saca la hora "(hh:mm)" de la descripción, si viene
@@ -135,12 +143,22 @@ export default function App() {
   // Gasto por mes de los últimos 12 meses, calculado con todos los gastos
   const porMes = Array.from({ length: 12 }, (_, i) => {
     const d = new Date(ahora.getFullYear(), ahora.getMonth() - 11 + i, 1);
-    return { clave: `${d.getFullYear()}-${d.getMonth()}`, mes: `${MESES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, total: 0 };
+    const fin = new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString('en-CA');
+    return { clave: `${d.getFullYear()}-${d.getMonth()}`, mes: `${MESES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, total: 0, fin };
   });
   gastos.forEach((g) => {
     const f = fechaLocal(g.fecha);
     const fila = porMes.find((m) => m.clave === `${f.getFullYear()}-${f.getMonth()}`);
     if (fila) fila.total += Number(g.monto);
+  });
+  // % del presupuesto de cada mes: el sueldo y extras del período que estaba vigente al cierre de ese mes
+  const claveHoy = `${ahora.getFullYear()}-${ahora.getMonth()}`;
+  porMes.forEach((m) => {
+    const vigente = [...periodos].reverse().find((p) => p.inicio <= m.fin);
+    let tope = 0;
+    if (m.clave === claveHoy) tope = presupuestoTotal;
+    else if (vigente) tope = Number(vigente.presupuesto || 0) + (vigente.ingresos || []).reduce((s, i) => s + Number(i.monto), 0);
+    m.pct = tope > 0 && m.total > 0 ? Math.round((m.total / tope) * 100) : null;
   });
   const conGasto = porMes.filter((m) => m.total > 0);
   const mayor = conGasto.length ? conGasto.reduce((a, b) => (b.total > a.total ? b : a)) : null;
@@ -438,18 +456,24 @@ export default function App() {
                   <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
                   <XAxis dataKey="mes" stroke="#94a3b8" fontSize={12} />
                   <YAxis stroke="#94a3b8" fontSize={12} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                  <Tooltip formatter={(v) => clp(v)} cursor={{ fill: 'rgba(99,102,241,.12)' }} contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 10 }} />
+                  <Tooltip formatter={(v, _n, item) => [item.payload.pct != null ? `${clp(v)} (${item.payload.pct}% del sueldo)` : clp(v), 'Gasto']} cursor={{ fill: 'rgba(99,102,241,.12)' }} contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 10 }} />
                   <Bar dataKey="total" radius={[8, 8, 0, 0]} animationDuration={900}>
                     {porMes.map((m) => (
-                      <Cell key={m.clave} fill={presupuestoTotal > 0 && m.total > presupuestoTotal ? '#ef4444' : 'url(#barraMes)'} />
+                      <Cell key={m.clave} fill={m.pct == null ? 'url(#barraMes)' : colorSemaforo(m.pct)} />
                     ))}
+                    <LabelList dataKey="pct" position="top" fill="#cbd5e1" fontSize={11} formatter={(v) => (v == null ? '' : `${v}%`)} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
               <p className="sub-chico">
                 Mes con más gasto: <strong>{mayor.mes}</strong> ({clp(mayor.total)}). Mes con menos: <strong>{menor.mes}</strong> ({clp(menor.total)}).
-                {presupuestoTotal > 0 && ' Las barras rojas son meses en que te pasaste del presupuesto.'}
               </p>
+              <ul className="semaforo">
+                {SEMAFORO.map((c) => (
+                  <li key={c.color}><span className="punto" style={{ background: c.color }} />{c.nombre}</li>
+                ))}
+                <li><span className="punto" style={{ background: '#6366f1' }} />Sin sueldo guardado</li>
+              </ul>
             </>
           )}
         </section>
