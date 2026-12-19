@@ -35,7 +35,8 @@ export default function App() {
   const [periodos, setPeriodos] = useState(() => {
     try { return JSON.parse(localStorage.getItem('periodos')) || []; } catch { return []; }
   });
-  const [empiezaHoy, setEmpiezaHoy] = useState(true);
+  // 'nuevo' = sueldo nuevo (parte el mes hoy), 'corregir' = solo arreglar el monto
+  const [modoPres, setModoPres] = useState('nuevo');
   // Ingresos extra (anticipo, bonos...): se suman al sueldo del período actual y se vacían al empezar un período nuevo
   const [ingresos, setIngresos] = useState(() => {
     try { return JSON.parse(localStorage.getItem('ingresos')) || []; } catch { return []; }
@@ -237,11 +238,9 @@ export default function App() {
     setEditandoIng(false);
   }
 
-  function abrirPresupuesto() {
-    setPresTexto(presupuesto || '');
-    // Marcado si nunca partiste un período o si el último partió hace 20 días o más (o sea, ya te pagaron de nuevo)
-    const dias = ultimoPeriodo ? (new Date(hoy()) - new Date(ultimoPeriodo.inicio)) / 86400000 : Infinity;
-    setEmpiezaHoy(dias >= 20);
+  function abrirPresupuesto(modo) {
+    setModoPres(modo);
+    setPresTexto(modo === 'corregir' ? presupuesto || '' : '');
     setEditandoPres(true);
   }
 
@@ -250,7 +249,7 @@ export default function App() {
     setPresupuesto(n);
     localStorage.setItem('presupuesto', n);
     let nuevos = periodos;
-    if (empiezaHoy) {
+    if (modoPres === 'nuevo') {
       nuevos = [...periodos.filter((p) => p.inicio !== hoy()), { inicio: hoy(), presupuesto: n, ingresos: [] }];
       guardarIngresos([], nuevos);
     } else if (ultimoPeriodo) {
@@ -288,16 +287,18 @@ export default function App() {
                   <button onClick={guardarPresupuesto}>Guardar</button>
                   <button className="sec" onClick={() => setEditandoPres(false)}>Cancelar</button>
                 </div>
-                <label className="marca">
-                  <input type="checkbox" checked={empiezaHoy} onChange={(e) => setEmpiezaHoy(e.target.checked)} />
-                  Mi mes empieza hoy (me pagaron): todo parte en cero
-                </label>
+                <p className="sub-chico">
+                  {modoPres === 'nuevo' ? 'Tu mes parte hoy, desde cero.' : 'Solo cambia el monto; tu mes sigue igual.'}
+                </p>
               </>
             ) : (
               <strong className="pres-monto">
                 {presupuesto > 0 ? clp(presupuesto) : 'Sin definir'}
-                <button className="sec chico" onClick={abrirPresupuesto}>
-                  {presupuesto > 0 ? 'Cambiar' : 'Definir'}
+                {presupuesto > 0 && (
+                  <button className="sec chico lapiz" onClick={() => abrirPresupuesto('corregir')} aria-label="Corregir monto" title="Corregir monto">✏️</button>
+                )}
+                <button className="sec chico" onClick={() => abrirPresupuesto('nuevo')}>
+                  {presupuesto > 0 ? 'Nuevo sueldo' : 'Definir'}
                 </button>
               </strong>
             )}
