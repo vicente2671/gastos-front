@@ -58,7 +58,14 @@ button.chico { padding: 6px 12px; font-size: .8rem; border-radius: 10px; }
 .etiqueta { display: block; color: #94a3b8; font-size: .78rem; margin-bottom: 4px; }
 .pres-monto { display: flex; align-items: center; gap: 10px; font-size: 1.6rem; }
 .pres-resto { text-align: right; }
-.chico-monto { font-size: 1.2rem; flex-wrap: wrap; }
+.ingresos { margin-top: 14px; }
+.ingresos ul { list-style: none; padding: 0; display: grid; gap: 6px; margin-bottom: 10px; }
+.ingresos li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(15, 23, 42, .5); }
+.ingresos li span { flex: 1; min-width: 0; color: #cbd5e1; }
+.ingresos li strong { font-variant-numeric: tabular-nums; }
+.ingresos .ing-total { background: rgba(99, 102, 241, .15); }
+.ing-form { flex-wrap: wrap; }
+.ing-form input { flex: 1 1 160px; width: auto; }
 .pres-resto strong { font-size: 1.6rem; }
 .ok { color: #4ade80; }
 .mal { color: #f87171; }

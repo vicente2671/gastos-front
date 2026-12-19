@@ -36,10 +36,12 @@ export default function App() {
     try { return JSON.parse(localStorage.getItem('periodos')) || []; } catch { return []; }
   });
   const [empiezaHoy, setEmpiezaHoy] = useState(true);
-  // Anticipo de la quincena: se suma al sueldo del período actual y vuelve a cero al empezar un período nuevo
-  const [anticipo, setAnticipo] = useState(() => Number(localStorage.getItem('anticipo')) || 0);
-  const [editandoAnt, setEditandoAnt] = useState(false);
-  const [antTexto, setAntTexto] = useState('');
+  // Ingresos extra (anticipo, bonos...): se suman al sueldo del período actual y se vacían al empezar un período nuevo
+  const [ingresos, setIngresos] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('ingresos')) || []; } catch { return []; }
+  });
+  const [editandoIng, setEditandoIng] = useState(false);
+  const [ingTexto, setIngTexto] = useState({ nombre: '', monto: '' });
   const [editandoPres, setEditandoPres] = useState(false);
   const [presTexto, setPresTexto] = useState('');
   const [mostrar, setMostrar] = useState(POR_PAGINA);
@@ -124,7 +126,8 @@ export default function App() {
   );
   const total = resumen.reduce((s, r) => s + r.total, 0);
   const fijos = resumen.filter((r) => r.es_fijo).reduce((s, r) => s + r.total, 0);
-  const presupuestoTotal = presupuesto + anticipo;
+  const extra = ingresos.reduce((s, i) => s + Number(i.monto), 0);
+  const presupuestoTotal = presupuesto + extra;
   const disponible = presupuestoTotal - total;
   const porcentaje = presupuestoTotal > 0 ? Math.min(100, Math.round((total / presupuestoTotal) * 100)) : 0;
 
@@ -217,21 +220,21 @@ export default function App() {
     </div>
   ));
 
-  function guardarAnticipo(monto, lista = periodos) {
-    setAnticipo(monto);
-    localStorage.setItem('anticipo', monto);
-    if (lista.length) {
-      const nuevos = [...lista.slice(0, -1), { ...lista[lista.length - 1], anticipo: monto }];
+  function guardarIngresos(lista, pers = periodos) {
+    setIngresos(lista);
+    localStorage.setItem('ingresos', JSON.stringify(lista));
+    if (pers.length) {
+      const nuevos = [...pers.slice(0, -1), { ...pers[pers.length - 1], ingresos: lista }];
       setPeriodos(nuevos);
       localStorage.setItem('periodos', JSON.stringify(nuevos));
     }
   }
 
-  function agregarAnticipo() {
-    const n = Number(antTexto) || 0;
-    if (n > 0) guardarAnticipo(anticipo + n);
-    setAntTexto('');
-    setEditandoAnt(false);
+  function agregarIngreso() {
+    const monto = Number(ingTexto.monto) || 0;
+    if (monto > 0) guardarIngresos([...ingresos, { id: Date.now(), nombre: ingTexto.nombre.trim() || 'Ingreso extra', monto }]);
+    setIngTexto({ nombre: '', monto: '' });
+    setEditandoIng(false);
   }
 
   function abrirPresupuesto() {
@@ -248,8 +251,8 @@ export default function App() {
     localStorage.setItem('presupuesto', n);
     let nuevos = periodos;
     if (empiezaHoy) {
-      nuevos = [...periodos.filter((p) => p.inicio !== hoy()), { inicio: hoy(), presupuesto: n, anticipo: 0 }];
-      guardarAnticipo(0, nuevos);
+      nuevos = [...periodos.filter((p) => p.inicio !== hoy()), { inicio: hoy(), presupuesto: n, ingresos: [] }];
+      guardarIngresos([], nuevos);
     } else if (ultimoPeriodo) {
       nuevos = [...periodos.slice(0, -1), { ...ultimoPeriodo, presupuesto: n }];
     }
@@ -300,24 +303,6 @@ export default function App() {
             )}
           </div>
           {presupuesto > 0 && (
-            <div className="pres-anticipo">
-              <span className="etiqueta">Anticipo</span>
-              {editandoAnt ? (
-                <div className="acciones">
-                  <input type="number" value={antTexto} onChange={(e) => setAntTexto(e.target.value)} placeholder="Monto" autoFocus />
-                  <button onClick={agregarAnticipo}>Sumar</button>
-                  <button className="sec" onClick={() => setEditandoAnt(false)}>Cancelar</button>
-                </div>
-              ) : (
-                <strong className="pres-monto chico-monto">
-                  {anticipo > 0 ? clp(anticipo) : 'Sin anticipo'}
-                  <button className="sec chico" onClick={() => setEditandoAnt(true)}>Agregar anticipo</button>
-                  {anticipo > 0 && <button className="borrar chico" onClick={() => guardarAnticipo(0)}>Quitar</button>}
-                </strong>
-              )}
-            </div>
-          )}
-          {presupuesto > 0 && (
             <div className="pres-resto">
               <span className="etiqueta">{disponible >= 0 ? 'Te queda' : 'Te pasaste por'}</span>
               <strong className={disponible >= 0 ? 'ok' : 'mal'}>{clp(Math.abs(disponible))}</strong>
@@ -326,9 +311,33 @@ export default function App() {
         </div>
         {presupuesto > 0 && (
           <>
+            <div className="ingresos">
+              <ul>
+                <li><span>Sueldo</span><strong>{clp(presupuesto)}</strong></li>
+                {ingresos.map((i) => (
+                  <li key={i.id} className="aparece">
+                    <span>{i.nombre}</span>
+                    <strong>+ {clp(i.monto)}</strong>
+                    <button className="borrar chico" onClick={() => guardarIngresos(ingresos.filter((x) => x.id !== i.id))}>Quitar</button>
+                  </li>
+                ))}
+                {ingresos.length > 0 && <li className="ing-total"><span>Total para el mes</span><strong>{clp(presupuestoTotal)}</strong></li>}
+              </ul>
+              {editandoIng ? (
+                <div className="acciones ing-form">
+                  <input placeholder="Ej: Anticipo, bono escolaridad" value={ingTexto.nombre} autoFocus
+                    onChange={(e) => setIngTexto({ ...ingTexto, nombre: e.target.value })} />
+                  <input type="number" placeholder="Monto" value={ingTexto.monto}
+                    onChange={(e) => setIngTexto({ ...ingTexto, monto: e.target.value })} />
+                  <button onClick={agregarIngreso}>Sumar</button>
+                  <button className="sec" onClick={() => setEditandoIng(false)}>Cancelar</button>
+                </div>
+              ) : (
+                <button className="sec chico" onClick={() => setEditandoIng(true)}>+ Agregar ingreso</button>
+              )}
+            </div>
             <div className="barra"><div className={`relleno ${porcentaje >= 90 ? 'alerta' : ''}`} style={{ width: `${porcentaje}%` }} /></div>
             <p className="sub-chico">
-              {anticipo > 0 && <>Sueldo {clp(presupuesto)} + anticipo {clp(anticipo)} = <strong>{clp(presupuestoTotal)}</strong>. </>}
               Llevas el {porcentaje}% de tu presupuesto {ultimoPeriodo ? `desde el ${fechaCorta(inicioActual)}` : 'de este mes'}.
             </p>
           </>
