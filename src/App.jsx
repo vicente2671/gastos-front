@@ -36,6 +36,10 @@ export default function App() {
     try { return JSON.parse(localStorage.getItem('periodos')) || []; } catch { return []; }
   });
   const [empiezaHoy, setEmpiezaHoy] = useState(true);
+  // Anticipo de la quincena: se suma al sueldo del período actual y vuelve a cero al empezar un período nuevo
+  const [anticipo, setAnticipo] = useState(() => Number(localStorage.getItem('anticipo')) || 0);
+  const [editandoAnt, setEditandoAnt] = useState(false);
+  const [antTexto, setAntTexto] = useState('');
   const [editandoPres, setEditandoPres] = useState(false);
   const [presTexto, setPresTexto] = useState('');
   const [mostrar, setMostrar] = useState(POR_PAGINA);
@@ -120,8 +124,9 @@ export default function App() {
   );
   const total = resumen.reduce((s, r) => s + r.total, 0);
   const fijos = resumen.filter((r) => r.es_fijo).reduce((s, r) => s + r.total, 0);
-  const disponible = presupuesto - total;
-  const porcentaje = presupuesto > 0 ? Math.min(100, Math.round((total / presupuesto) * 100)) : 0;
+  const presupuestoTotal = presupuesto + anticipo;
+  const disponible = presupuestoTotal - total;
+  const porcentaje = presupuestoTotal > 0 ? Math.min(100, Math.round((total / presupuestoTotal) * 100)) : 0;
 
   // Gasto por mes de los últimos 12 meses, calculado con todos los gastos
   const porMes = Array.from({ length: 12 }, (_, i) => {
@@ -212,6 +217,23 @@ export default function App() {
     </div>
   ));
 
+  function guardarAnticipo(monto, lista = periodos) {
+    setAnticipo(monto);
+    localStorage.setItem('anticipo', monto);
+    if (lista.length) {
+      const nuevos = [...lista.slice(0, -1), { ...lista[lista.length - 1], anticipo: monto }];
+      setPeriodos(nuevos);
+      localStorage.setItem('periodos', JSON.stringify(nuevos));
+    }
+  }
+
+  function agregarAnticipo() {
+    const n = Number(antTexto) || 0;
+    if (n > 0) guardarAnticipo(anticipo + n);
+    setAntTexto('');
+    setEditandoAnt(false);
+  }
+
   function abrirPresupuesto() {
     setPresTexto(presupuesto || '');
     // Marcado si nunca partiste un período o si el último partió hace 20 días o más (o sea, ya te pagaron de nuevo)
@@ -226,7 +248,8 @@ export default function App() {
     localStorage.setItem('presupuesto', n);
     let nuevos = periodos;
     if (empiezaHoy) {
-      nuevos = [...periodos.filter((p) => p.inicio !== hoy()), { inicio: hoy(), presupuesto: n }];
+      nuevos = [...periodos.filter((p) => p.inicio !== hoy()), { inicio: hoy(), presupuesto: n, anticipo: 0 }];
+      guardarAnticipo(0, nuevos);
     } else if (ultimoPeriodo) {
       nuevos = [...periodos.slice(0, -1), { ...ultimoPeriodo, presupuesto: n }];
     }
@@ -254,7 +277,7 @@ export default function App() {
       <section className="card presupuesto aparece" style={{ '--i': 2 }}>
         <div className="pres-fila">
           <div>
-            <span className="etiqueta">Presupuesto mensual</span>
+            <span className="etiqueta">Sueldo del mes</span>
             {editandoPres ? (
               <>
                 <div className="acciones">
@@ -277,6 +300,24 @@ export default function App() {
             )}
           </div>
           {presupuesto > 0 && (
+            <div className="pres-anticipo">
+              <span className="etiqueta">Anticipo</span>
+              {editandoAnt ? (
+                <div className="acciones">
+                  <input type="number" value={antTexto} onChange={(e) => setAntTexto(e.target.value)} placeholder="Monto" autoFocus />
+                  <button onClick={agregarAnticipo}>Sumar</button>
+                  <button className="sec" onClick={() => setEditandoAnt(false)}>Cancelar</button>
+                </div>
+              ) : (
+                <strong className="pres-monto chico-monto">
+                  {anticipo > 0 ? clp(anticipo) : 'Sin anticipo'}
+                  <button className="sec chico" onClick={() => setEditandoAnt(true)}>Agregar anticipo</button>
+                  {anticipo > 0 && <button className="borrar chico" onClick={() => guardarAnticipo(0)}>Quitar</button>}
+                </strong>
+              )}
+            </div>
+          )}
+          {presupuesto > 0 && (
             <div className="pres-resto">
               <span className="etiqueta">{disponible >= 0 ? 'Te queda' : 'Te pasaste por'}</span>
               <strong className={disponible >= 0 ? 'ok' : 'mal'}>{clp(Math.abs(disponible))}</strong>
@@ -287,6 +328,7 @@ export default function App() {
           <>
             <div className="barra"><div className={`relleno ${porcentaje >= 90 ? 'alerta' : ''}`} style={{ width: `${porcentaje}%` }} /></div>
             <p className="sub-chico">
+              {anticipo > 0 && <>Sueldo {clp(presupuesto)} + anticipo {clp(anticipo)} = <strong>{clp(presupuestoTotal)}</strong>. </>}
               Llevas el {porcentaje}% de tu presupuesto {ultimoPeriodo ? `desde el ${fechaCorta(inicioActual)}` : 'de este mes'}.
             </p>
           </>
@@ -383,14 +425,14 @@ export default function App() {
                   <Tooltip formatter={(v) => clp(v)} cursor={{ fill: 'rgba(99,102,241,.12)' }} contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 10 }} />
                   <Bar dataKey="total" radius={[8, 8, 0, 0]} animationDuration={900}>
                     {porMes.map((m) => (
-                      <Cell key={m.clave} fill={presupuesto > 0 && m.total > presupuesto ? '#ef4444' : 'url(#barraMes)'} />
+                      <Cell key={m.clave} fill={presupuestoTotal > 0 && m.total > presupuestoTotal ? '#ef4444' : 'url(#barraMes)'} />
                     ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
               <p className="sub-chico">
                 Mes con más gasto: <strong>{mayor.mes}</strong> ({clp(mayor.total)}). Mes con menos: <strong>{menor.mes}</strong> ({clp(menor.total)}).
-                {presupuesto > 0 && ' Las barras rojas son meses en que te pasaste del presupuesto.'}
+                {presupuestoTotal > 0 && ' Las barras rojas son meses en que te pasaste del presupuesto.'}
               </p>
             </>
           )}
