@@ -7,6 +7,11 @@ const OPC = { headers: { 'x-api-key': import.meta.env.VITE_API_KEY } };
 const COLORES = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7', '#ec4899', '#84cc16'];
 const clp = (n) => Number(n).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + ' CLP';
 const hoy = () => new Date().toLocaleDateString('en-CA');
+// Lee la fecha (AAAA-MM-DD) como día local, para que no salga un día antes
+const fechaLocal = (f) => {
+  const [a, m, d] = String(f).slice(0, 10).split('-').map(Number);
+  return new Date(a, m - 1, d);
+};
 const NOMBRE = 'Vicente Antonio Pizarro Meléndez';
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
@@ -83,8 +88,8 @@ export default function App() {
     return { clave: `${d.getFullYear()}-${d.getMonth()}`, mes: `${MESES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, total: 0 };
   });
   gastos.forEach((g) => {
-    const f = new Date(g.fecha);
-    const fila = porMes.find((m) => m.clave === `${f.getUTCFullYear()}-${f.getUTCMonth()}`);
+    const f = fechaLocal(g.fecha);
+    const fila = porMes.find((m) => m.clave === `${f.getFullYear()}-${f.getMonth()}`);
     if (fila) fila.total += Number(g.monto);
   });
   const conGasto = porMes.filter((m) => m.total > 0);
@@ -252,7 +257,7 @@ export default function App() {
               <li key={g.id}>
                 <div className="info">
                   <strong>{g.descripcion || g.categoria}</strong>
-                  <span>{g.categoria} · {new Date(g.fecha).toLocaleDateString('es-CL')}</span>
+                  <span>{g.categoria} · {fechaLocal(g.fecha).toLocaleDateString('es-CL')}</span>
                 </div>
                 {editando === g.id ? (
                   <div className="acciones">
