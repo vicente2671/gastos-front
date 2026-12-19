@@ -105,10 +105,24 @@ button.chico { padding: 6px 12px; font-size: .8rem; border-radius: 10px; }
   background: color-mix(in srgb, var(--color) 15%, transparent); }
 .es-hormiga .chip::after { content: ' · 🐜'; }
 .ver-mas { display: block; margin: 18px auto 0; }
-.flecha { display: inline-block; transition: transform .25s; }
-.flecha.girada { transform: rotate(180deg); }
-.compras { list-style: none; padding: 10px 0 0; display: grid; gap: 8px; border-top: 1px solid rgba(148, 163, 184, .15);
-  animation: aparecer .3s cubic-bezier(.2, .8, .2, 1) both; }
+.compras { list-style: none; padding: 0; display: grid; gap: 8px; overflow-y: auto; overscroll-behavior: contain; }
+
+/* Ventana con todas las compras de un lugar */
+@keyframes fundido { from { opacity: 0; } to { opacity: 1; } }
+@keyframes subir { from { opacity: 0; transform: translateY(24px) scale(.98); } to { opacity: 1; transform: none; } }
+.fondo-modal { position: fixed; inset: 0; z-index: 50; background: rgba(2, 6, 23, .7); backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center; padding: 16px; animation: fundido .2s ease both; }
+.modal { width: 100%; max-width: 480px; max-height: 80vh; display: flex; flex-direction: column; gap: 14px;
+  background: #1e293b; border: 1px solid rgba(148, 163, 184, .18); border-top: 4px solid var(--color); border-radius: 20px;
+  padding: 18px; box-shadow: 0 24px 60px rgba(0, 0, 0, .5); animation: subir .3s cubic-bezier(.2, .8, .2, 1) both; }
+.modal-cabeza { display: flex; align-items: flex-start; gap: 12px; }
+
+/* Totales de los meses anteriores */
+.anteriores { margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(148, 163, 184, .15); }
+.anteriores ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.anteriores li { display: flex; gap: 8px; align-items: baseline; padding: 8px 12px; border-radius: 12px; background: rgba(15, 23, 42, .6); }
+.anteriores li span { color: #94a3b8; font-size: .85rem; }
+.anteriores li strong { font-variant-numeric: tabular-nums; }
 .compra { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px;
   border-radius: 12px; background: rgba(30, 41, 59, .6); }
 .compra-dato { display: flex; flex-direction: column; min-width: 0; }
@@ -126,4 +140,6 @@ button.chico { padding: 6px 12px; font-size: .8rem; border-radius: 10px; }
   .card { padding: 18px; border-radius: 18px; }
   .pres-monto, .pres-resto strong { font-size: 1.3rem; }
   .tarjetas { grid-template-columns: minmax(0, 1fr); }
+  .fondo-modal { align-items: flex-end; padding: 0; }
+  .modal { max-width: none; max-height: 85vh; border-radius: 20px 20px 0 0; }
 }

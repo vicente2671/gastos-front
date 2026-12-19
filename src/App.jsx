@@ -35,7 +35,7 @@ export default function App() {
   const [editandoPres, setEditandoPres] = useState(false);
   const [presTexto, setPresTexto] = useState('');
   const [mostrar, setMostrar] = useState(POR_PAGINA);
-  const [abiertos, setAbiertos] = useState({});
+  const [modal, setModal] = useState(null);
 
   async function cargar() {
     try {
@@ -56,6 +56,18 @@ export default function App() {
   useEffect(() => {
     cargar();
   }, []);
+
+  // Con la ventana de compras abierta: Escape la cierra y la página de atrás no se mueve
+  useEffect(() => {
+    if (!modal) return;
+    const cerrar = (e) => { if (e.key === 'Escape') setModal(null); };
+    document.addEventListener('keydown', cerrar);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', cerrar);
+      document.body.style.overflow = '';
+    };
+  }, [modal]);
 
   async function agregar(e) {
     e.preventDefault();
@@ -134,7 +146,7 @@ export default function App() {
 
   // Últimos gastos agrupados por lugar: una tarjeta por lugar, con el total y las veces que compraste ahí
   const grupos = Object.values(
-    gastos.reduce((acc, g) => {
+    delMes.reduce((acc, g) => {
       const nombre = limpiar(g.descripcion) || g.categoria;
       const clave = nombre.toLowerCase();
       acc[clave] = acc[clave] || { clave, nombre, categoria: g.categoria, items: [], total: 0 };
@@ -147,7 +159,8 @@ export default function App() {
     gr.ultima = gr.items[0];
     return gr;
   }).sort((a, b) => String(b.ultima.fecha).localeCompare(String(a.ultima.fecha)) || b.ultima.id - a.ultima.id);
-  const alternar = (clave) => setAbiertos((a) => ({ ...a, [clave]: !a[clave] }));
+  const grupoModal = grupos.find((gr) => gr.clave === modal);
+  const mesesAnteriores = conGasto.filter((m) => m.clave !== `${ahora.getFullYear()}-${ahora.getMonth()}`).reverse();
 
   // Botones para editar o borrar un gasto
   const accionesDe = (g) => (editando === g.id ? (
@@ -322,11 +335,11 @@ export default function App() {
         </section>
 
         <section className="card ancho aparece" style={{ '--i': 7 }}>
-          <h2>Últimos gastos</h2>
+          <h2>Gastos de este mes</h2>
+          {grupos.length === 0 && <p className="vacio">Aún no hay gastos este mes.</p>}
           <ul className="tarjetas">
             {grupos.slice(0, mostrar).map((gr, i) => {
               const varias = gr.items.length > 1;
-              const abierto = !!abiertos[gr.clave];
               const hora = horaDe(gr.ultima.descripcion);
               return (
                 <li key={gr.clave} className={`gasto aparece ${gr.total / gr.items.length < HORMIGA_LIMITE ? 'es-hormiga' : ''}`}
@@ -345,24 +358,9 @@ export default function App() {
                   <div className="gasto-abajo">
                     <span className="chip">{gr.categoria}</span>
                     {varias ? (
-                      <button className="sec chico" onClick={() => alternar(gr.clave)} aria-expanded={abierto}>
-                        {abierto ? 'Ocultar' : `Ver ${gr.items.length} compras`} <span className={`flecha ${abierto ? 'girada' : ''}`}>▾</span>
-                      </button>
+                      <button className="sec chico" onClick={() => setModal(gr.clave)}>Ver {gr.items.length} compras</button>
                     ) : accionesDe(gr.ultima)}
                   </div>
-                  {varias && abierto && (
-                    <ul className="compras">
-                      {gr.items.map((g) => (
-                        <li key={g.id} className="compra">
-                          <div className="compra-dato">
-                            <span>{fechaCorta(g.fecha)}{horaDe(g.descripcion) && ` · ${horaDe(g.descripcion)}`}</span>
-                            <strong>{clp(g.monto)}</strong>
-                          </div>
-                          {accionesDe(g)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
                 </li>
               );
             })}
@@ -372,8 +370,44 @@ export default function App() {
               Ver más ({grupos.length - mostrar} restantes)
             </button>
           )}
+          {mesesAnteriores.length > 0 && (
+            <div className="anteriores">
+              <span className="etiqueta">Meses anteriores</span>
+              <ul>
+                {mesesAnteriores.map((m) => (
+                  <li key={m.clave}><span>{m.mes}</span><strong>{clp(m.total)}</strong></li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       </main>
+
+      {grupoModal && (
+        <div className="fondo-modal" onClick={() => setModal(null)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label={grupoModal.nombre}
+            style={{ '--color': colorDe(grupoModal.categoria) }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-cabeza">
+              <div className="info">
+                <strong>{grupoModal.nombre}</strong>
+                <span>{grupoModal.items.length} compras este mes · {clp(grupoModal.total)}</span>
+              </div>
+              <button className="sec chico" onClick={() => setModal(null)} aria-label="Cerrar">✕</button>
+            </div>
+            <ul className="compras">
+              {grupoModal.items.map((g) => (
+                <li key={g.id} className="compra">
+                  <div className="compra-dato">
+                    <span>{fechaCorta(g.fecha)}{horaDe(g.descripcion) && ` · ${horaDe(g.descripcion)}`}</span>
+                    <strong>{clp(g.monto)}</strong>
+                  </div>
+                  {accionesDe(g)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
