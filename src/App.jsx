@@ -59,7 +59,7 @@ export default function App() {
     if (!form.monto || !form.categoria_id) return setError('Pon un monto y una categoría.');
     const res = await fetch(`${API}/gastos`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...OPC.headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...form, monto: Number(form.monto), categoria_id: Number(form.categoria_id) }),
     });
     if (!res.ok) return setError((await res.json()).error);
@@ -69,14 +69,14 @@ export default function App() {
 
   async function borrar(id) {
     if (!window.confirm('¿Borrar este gasto?')) return;
-    await fetch(`${API}/gastos/${id}`, { method: 'DELETE' });
+    await fetch(`${API}/gastos/${id}`, { method: 'DELETE', headers: OPC.headers });
     cargar();
   }
 
   async function guardarMonto(id) {
     await fetch(`${API}/gastos/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...OPC.headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ monto: Number(montoEditado) }),
     });
     setEditando(null);
