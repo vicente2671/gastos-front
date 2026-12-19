@@ -82,7 +82,24 @@ button.sugerencia.activa { background: #6366f1; color: white; border-color: #636
 .sub-chico { color: #94a3b8; font-size: .9rem; margin-top: 10px; }
 .sub-chico strong { color: #e2e8f0; }
 .sin-margen { margin: -8px 0 14px; }
-.error { background: #7f1d1d; padding: 12px 16px; border-radius: 12px; margin-bottom: 20px; }
+.error { background: #7f1d1d; padding: 12px 16px; border-radius: 12px; margin-bottom: 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+/* Ojito que se abre mientras la API despierta */
+@keyframes abrir { 0% { transform: scaleY(.05); } 35% { transform: scaleY(1); } 80% { transform: scaleY(1); }
+  86% { transform: scaleY(.08); } 92%, 100% { transform: scaleY(1); } }
+@keyframes pestanas { 0% { opacity: 0; } 35%, 80% { opacity: 1; } 86% { opacity: 0; } 92%, 100% { opacity: 1; } }
+.ojo { width: 120px; height: 70px; overflow: visible; }
+.ojo-chico { width: 34px; height: 20px; }
+.ojo-abre { transform-origin: 60px 40px; transform-box: view-box; animation: abrir 2.4s ease-in-out infinite; }
+.ojo-pestanas { animation: pestanas 2.4s ease-in-out infinite; }
+.despertando { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; text-align: center; padding: 24px; background: rgba(11, 17, 32, .85); backdrop-filter: blur(6px); animation: fundido .3s ease both; }
+.despertando strong { font-size: 1.4rem; }
+.despertando span { color: #94a3b8; max-width: 280px; }
+.despertando-mini { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 10px;
+  padding: 8px 16px; border-radius: 999px; background: #1e293b; border: 1px solid rgba(129, 140, 248, .35); box-shadow: 0 10px 24px rgba(0, 0, 0, .35); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .ojo-abre, .ojo-pestanas { animation: none; } }
 .vacio { color: #94a3b8; margin-top: 12px; }
 
 .cats { list-style: none; padding: 0; display: grid; gap: 14px; }

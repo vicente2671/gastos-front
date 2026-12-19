@@ -17,6 +17,35 @@ const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'O
 // Gastos hormiga: cada gasto de menos de este monto (en CLP). Cámbialo aquí si quieres otro límite.
 const HORMIGA_LIMITE = 5000;
 const POR_PAGINA = 12;
+// La API (plan gratis de Render) se duerme: reintenta cada 5 s hasta 90 s mientras despierta
+const REINTENTO_MS = 5000;
+const ESPERA_MAX_MS = 90000;
+const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+async function pedirJSON(url) {
+  const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined;
+  const res = await fetch(url, { ...OPC, signal });
+  if (res.status === 401) throw Object.assign(new Error('No autorizado'), { clave: true });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// Ojito que se abre mientras la API despierta
+function Ojo({ chico }) {
+  return (
+    <svg className={`ojo ${chico ? 'ojo-chico' : ''}`} viewBox="0 0 120 70" aria-hidden="true">
+      <g className="ojo-pestanas" stroke="#a5b4fc" strokeWidth="4" strokeLinecap="round">
+        <line x1="30" y1="14" x2="22" y2="4" /><line x1="60" y1="8" x2="60" y2="-2" /><line x1="90" y1="14" x2="98" y2="4" />
+      </g>
+      <g className="ojo-abre">
+        <path d="M6 40 Q60 -4 114 40 Q60 84 6 40 Z" fill="#e2e8f0" />
+        <circle cx="60" cy="40" r="18" fill="#6366f1" />
+        <circle cx="60" cy="40" r="8" fill="#0f172a" />
+        <circle cx="66" cy="34" r="4" fill="#fff" />
+      </g>
+      <path d="M6 40 Q60 -4 114 40" fill="none" stroke="#a5b4fc" strokeWidth="4" strokeLinecap="round" />
+    </svg>
+  );
+}
 // Color de cada barra del gráfico mensual según cuánto del sueldo (más extras) gastaste ese mes
 const SEMAFORO = [
   { hasta: 50, color: '#22c55e', nombre: 'Menos de la mitad' },
@@ -38,6 +67,7 @@ export default function App() {
   const [editando, setEditando] = useState(null);
   const [montoEditado, setMontoEditado] = useState('');
   const [error, setError] = useState('');
+  const [despertando, setDespertando] = useState(false);
   const [presupuesto, setPresupuesto] = useState(() => Number(localStorage.getItem('presupuesto')) || 0);
   // Períodos: cada vez que guardas el sueldo con "mi mes empieza hoy", parte un período nuevo desde ese día
   const [periodos, setPeriodos] = useState(() => {
@@ -57,16 +87,34 @@ export default function App() {
   const [modal, setModal] = useState(null);
 
   async function cargar() {
-    try {
-      const [c, g] = await Promise.all([
-        fetch(`${API}/categorias`, OPC).then((res) => res.json()),
-        fetch(`${API}/gastos`, OPC).then((res) => res.json()),
-      ]);
-      setCategorias(c);
-      setGastos(g);
-      setError('');
-    } catch {
-      setError('No me pude conectar con la API. ¿Está corriendo en el puerto 3000?');
+    const inicio = Date.now();
+    // Si tarda más de 1,5 s, muestra el ojito: lo más probable es que la API esté despertando
+    const aviso = setTimeout(() => setDespertando(true), 1500);
+    for (;;) {
+      try {
+        const [c, g] = await Promise.all([pedirJSON(`${API}/categorias`), pedirJSON(`${API}/gastos`)]);
+        clearTimeout(aviso);
+        setCategorias(c);
+        setGastos(g);
+        setError('');
+        setDespertando(false);
+        return;
+      } catch (e) {
+        if (e.clave) {
+          clearTimeout(aviso);
+          setDespertando(false);
+          setError('La API respondió "No autorizado": revisa la clave (VITE_API_KEY).');
+          return;
+        }
+        if (Date.now() - inicio > ESPERA_MAX_MS) {
+          clearTimeout(aviso);
+          setDespertando(false);
+          setError('La API no despertó después de 90 segundos.');
+          return;
+        }
+        setDespertando(true);
+        await pausa(REINTENTO_MS);
+      }
     }
   }
 
@@ -369,7 +417,22 @@ export default function App() {
         )}
       </section>
 
-      {error && <div className="error aparece">{error}</div>}
+      {error && (
+        <div className="error aparece">
+          <span>{error}</span>
+          <button className="chico" onClick={() => { setError(''); cargar(); }}>Reintentar</button>
+        </div>
+      )}
+
+      {despertando && (gastos.length === 0 ? (
+        <div className="despertando" role="status">
+          <Ojo />
+          <strong>Despertando...</strong>
+          <span>La app estaba dormida. Tarda unos segundos en abrir los ojos.</span>
+        </div>
+      ) : (
+        <div className="despertando-mini" role="status"><Ojo chico /> Despertando...</div>
+      ))}
 
       <main className="grid">
         <section className="card aparece" style={{ '--i': 3 }}>
