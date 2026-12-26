@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
 import './App.css';
+import { API, OPC, k, hayHuella } from './sesion.js';
+import { activarHuella } from './huella.js';
 
-const API = 'https://gastos-api-nzqe.onrender.com';
-const OPC = { headers: { 'x-api-key': import.meta.env.VITE_API_KEY } };
 const COLORES = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7', '#ec4899', '#84cc16'];
 const clp = (n) => Number(n).toLocaleString('es-CL', { maximumFractionDigits: 0 }) + ' CLP';
 const hoy = () => new Date().toLocaleDateString('en-CA');
@@ -12,7 +12,6 @@ const fechaLocal = (f) => {
   const [a, m, d] = String(f).slice(0, 10).split('-').map(Number);
   return new Date(a, m - 1, d);
 };
-const NOMBRE = 'Vicente Antonio Pizarro Meléndez';
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 // Gastos hormiga: cada gasto de menos de este monto (en CLP). Cámbialo aquí si quieres otro límite.
 const HORMIGA_LIMITE = 5000;
@@ -60,7 +59,14 @@ const limpiar = (t) => String(t || '').replace(/\s*\(\d{1,2}:\d{2}\)\s*$/, '').t
 const horaDe = (t) => (String(t || '').match(/\((\d{1,2}:\d{2})\)\s*$/) || [])[1] || '';
 const fechaCorta = (f) => fechaLocal(f).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' });
 
-export default function App() {
+export default function App({ sesion, alSalir, ofrecerHuella }) {
+  const NOMBRE = sesion.nombre;
+  const marcaHuella = `huella:${sesion.usuario}`;
+  const [huellaLista, setHuellaLista] = useState(() => localStorage.getItem(marcaHuella) === 'si');
+  const [verOferta, setVerOferta] = useState(ofrecerHuella && hayHuella() && localStorage.getItem(marcaHuella) !== 'si');
+  const [avisoHuella, setAvisoHuella] = useState('');
+  const [macro, setMacro] = useState(null);
+  const [copiado, setCopiado] = useState('');
   const [categorias, setCategorias] = useState([]);
   const [gastos, setGastos] = useState([]);
   const [form, setForm] = useState({ monto: '', fecha: hoy(), descripcion: '', categoria_id: '' });
@@ -68,16 +74,16 @@ export default function App() {
   const [montoEditado, setMontoEditado] = useState('');
   const [error, setError] = useState('');
   const [despertando, setDespertando] = useState(false);
-  const [presupuesto, setPresupuesto] = useState(() => Number(localStorage.getItem('presupuesto')) || 0);
+  const [presupuesto, setPresupuesto] = useState(() => Number(localStorage.getItem(k('presupuesto'))) || 0);
   // Períodos: cada vez que guardas el sueldo con "mi mes empieza hoy", parte un período nuevo desde ese día
   const [periodos, setPeriodos] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('periodos')) || []; } catch { return []; }
+    try { return JSON.parse(localStorage.getItem(k('periodos'))) || []; } catch { return []; }
   });
   // 'nuevo' = sueldo nuevo (parte el mes hoy), 'corregir' = solo arreglar el monto
   const [modoPres, setModoPres] = useState('nuevo');
   // Ingresos extra (anticipo, bonos...): se suman al sueldo del período actual y se vacían al empezar un período nuevo
   const [ingresos, setIngresos] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('ingresos')) || []; } catch { return []; }
+    try { return JSON.parse(localStorage.getItem(k('ingresos'))) || []; } catch { return []; }
   });
   const [editandoIng, setEditandoIng] = useState(false);
   const [ingTexto, setIngTexto] = useState({ nombre: '', monto: '' });
@@ -103,7 +109,8 @@ export default function App() {
         if (e.clave) {
           clearTimeout(aviso);
           setDespertando(false);
-          setError('La API respondió "No autorizado": revisa la clave (VITE_API_KEY).');
+          // La sesión venció o no es válida: vuelve al login
+          alSalir();
           return;
         }
         if (Date.now() - inicio > ESPERA_MAX_MS) {
@@ -289,11 +296,11 @@ export default function App() {
 
   function guardarIngresos(lista, pers = periodos) {
     setIngresos(lista);
-    localStorage.setItem('ingresos', JSON.stringify(lista));
+    localStorage.setItem(k('ingresos'), JSON.stringify(lista));
     if (pers.length) {
       const nuevos = [...pers.slice(0, -1), { ...pers[pers.length - 1], ingresos: lista }];
       setPeriodos(nuevos);
-      localStorage.setItem('periodos', JSON.stringify(nuevos));
+      localStorage.setItem(k('periodos'), JSON.stringify(nuevos));
     }
   }
 
@@ -313,7 +320,7 @@ export default function App() {
   function guardarPresupuesto() {
     const n = Number(presTexto) || 0;
     setPresupuesto(n);
-    localStorage.setItem('presupuesto', n);
+    localStorage.setItem(k('presupuesto'), n);
     let nuevos = periodos;
     if (modoPres === 'nuevo') {
       nuevos = [...periodos.filter((p) => p.inicio !== hoy()), { inicio: hoy(), presupuesto: n, ingresos: [] }];
@@ -322,8 +329,30 @@ export default function App() {
       nuevos = [...periodos.slice(0, -1), { ...ultimoPeriodo, presupuesto: n }];
     }
     setPeriodos(nuevos);
-    localStorage.setItem('periodos', JSON.stringify(nuevos));
+    localStorage.setItem(k('periodos'), JSON.stringify(nuevos));
     setEditandoPres(false);
+  }
+
+  async function encenderHuella() {
+    setAvisoHuella('');
+    try {
+      await activarHuella();
+      localStorage.setItem(marcaHuella, 'si');
+      setHuellaLista(true);
+      setVerOferta(false);
+      setAvisoHuella('Listo, la próxima vez entra con tu huella.');
+    } catch (e) {
+      setAvisoHuella(e?.name === 'NotAllowedError' ? 'Se canceló. Puedes activarla cuando quieras.' : e.message);
+    }
+  }
+
+  async function abrirMacro() {
+    const res = await fetch(`${API}/yo`, OPC);
+    if (res.ok) setMacro(await res.json());
+  }
+
+  async function copiar(texto, que) {
+    try { await navigator.clipboard.writeText(texto); setCopiado(que); } catch { setCopiado(''); }
   }
 
   return (
@@ -341,6 +370,46 @@ export default function App() {
           <div className="kpi aparece" style={{ '--i': 3 }}><span>Variables</span><strong>{clp(total - fijos)}</strong></div>
         </div>
       </header>
+
+      <div className="cuenta aparece" style={{ '--i': 1 }}>
+        {hayHuella() && !huellaLista && !verOferta && (
+          <button className="sec chico" onClick={encenderHuella}>☝️ Activar huella</button>
+        )}
+        <button className="sec chico" onClick={abrirMacro}>📲 Conectar MacroDroid</button>
+        <button className="sec chico" onClick={alSalir}>Salir</button>
+      </div>
+
+      {verOferta && (
+        <section className="card oferta-huella aparece">
+          <div>
+            <strong>¿Entrar con tu huella la próxima vez?</strong>
+            <span>Así no tienes que escribir la clave en este celular.</span>
+          </div>
+          <div className="acciones">
+            <button className="chico" onClick={encenderHuella}>Activar huella</button>
+            <button className="sec chico" onClick={() => setVerOferta(false)}>Ahora no</button>
+          </div>
+        </section>
+      )}
+      {avisoHuella && <p className="login-nota">{avisoHuella}</p>}
+
+      {macro && (
+        <div className="fondo-modal" onClick={() => { setMacro(null); setCopiado(''); }}>
+          <div className="modal" style={{ '--color': '#22c55e' }} role="dialog" aria-modal="true" aria-label="Conectar MacroDroid"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="modal-cabeza">
+              <h2 style={{ flex: 1 }}>Conectar MacroDroid</h2>
+              <button className="sec chico" onClick={() => { setMacro(null); setCopiado(''); }} aria-label="Cerrar">✕</button>
+            </div>
+            <p className="macro-texto">En la acción “Petición HTTP” de MacroDroid usa esta dirección. Ya trae tu clave personal, no la compartas.</p>
+            <code className="macro-url">{`${API}/macro?clave=${macro.clave_macro}`}</code>
+            <button onClick={() => copiar(`${API}/macro?clave=${macro.clave_macro}`, 'url')}>
+              {copiado === 'url' ? 'Copiada ✓' : 'Copiar dirección'}
+            </button>
+            <p className="macro-texto">Las compras que lleguen por ahí quedan como gastos de {macro.nombre.split(' ')[0]}.</p>
+          </div>
+        </div>
+      )}
 
       <section className="card presupuesto aparece" style={{ '--i': 2 }}>
         <div className="pres-fila">
