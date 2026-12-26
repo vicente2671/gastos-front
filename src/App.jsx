@@ -357,6 +357,15 @@ export default function App({ sesion, alSalir, ofrecerHuella }) {
 
   return (
     <div className="app">
+      <div className="cuenta">
+        <span className="cuenta-nombre">👤 {NOMBRE.split(' ')[0]}</span>
+        {hayHuella() && !huellaLista && !verOferta && (
+          <button className="sec chico" onClick={encenderHuella}>☝️ Activar huella</button>
+        )}
+        <button className="sec chico" onClick={abrirMacro}>📲 Conectar MacroDroid</button>
+        <button className="salir chico" onClick={alSalir}>Cerrar sesión</button>
+      </div>
+
       <header className="top aparece">
         <div>
           <p className="saludo">
@@ -370,14 +379,6 @@ export default function App({ sesion, alSalir, ofrecerHuella }) {
           <div className="kpi aparece" style={{ '--i': 3 }}><span>Variables</span><strong>{clp(total - fijos)}</strong></div>
         </div>
       </header>
-
-      <div className="cuenta aparece" style={{ '--i': 1 }}>
-        {hayHuella() && !huellaLista && !verOferta && (
-          <button className="sec chico" onClick={encenderHuella}>☝️ Activar huella</button>
-        )}
-        <button className="sec chico" onClick={abrirMacro}>📲 Conectar MacroDroid</button>
-        <button className="sec chico" onClick={alSalir}>Salir</button>
-      </div>
 
       {verOferta && (
         <section className="card oferta-huella aparece">
